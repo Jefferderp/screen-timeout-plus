@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.LongTimeout" parent="Base.Theme.LongTimeout">
+        <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+    </style>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Screen Timeout+</string>
+    <string name="selected_timeout">Turn screen off after</string>
+    <string name="one_minute">1 minute</string><string name="seven_days">7 days</string>
+    <string name="exact_minutes">Custom duration</string><string name="minutes_unit">min</string>
+    <string name="range_hint">1–10,080 minutes · up to 7 days</string>
+    <string name="enter_minutes">Enter a whole number from 1 to 10,080</string>
+    <string name="access_needed">Access was not granted. Set timeout to try again.</string>
+    <string name="permission_unavailable">Android could not open settings access.</string>
+    <string name="apply_timeout">Set timeout</string>
+    <string name="current_timeout">System timeout: %1$s</string>
+    <string name="seconds_value">%1$d sec</string>
+    <string name="applied">Timeout set to %1$s</string>
+    <string name="apply_failed">Android did not apply this timeout. Try again.</string>
+    <string name="enforce_title">Enforce screen-off</string>
+    <string name="enforce_description">Guarantees screen-off via Device Admin keyguard lock, regardless of foreground app or recent touch activity.</string>
+    <string name="continue_label">Continue</string>
+    <string name="enforce_consent">Force the display off after the current system timeout, even if another app keeps it awake. The timer restarts on wake, enabling, service restart, or a system timeout change. Touches do not reset it, so it can interrupt typing, videos, navigation, or calls.\n\nAndroid device-admin access is required. Locking may require your PIN, pattern, or password instead of biometrics. Turn this switch off to stop enforcement.</string>
+    <string name="enforce_admin_reason">Allow Screen Timeout+ to turn off and lock the display when its screen-on timer expires.</string>
+    <string name="enforce_not_enabled">Enforcement is off. Device-admin approval is required.</string>
+    <string name="enforce_failed">Could not start enforcement. Try turning it on again.</string>
+    <string name="enforce_notification">Screen-on limit active · open to turn off</string>
+    <string name="stop_enforcement">Turn off</string>
+</resources>

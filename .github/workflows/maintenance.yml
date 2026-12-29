@@ -1,0 +1,98 @@
+name: Verify published APK
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-maintenance
+  cancel-in-progress: false
+
+env:
+  CERT: 736dd67f5809df8af946100f300cf1cc8eaa8c3c394dd0175f90046d926e36e2
+
+jobs:
+  verify:
+    if: github.repository == 'Jefferderp/screen-timeout-plus' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.audit.outputs.digest }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check latest release and audit interval
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
+          tag=$(jq -er '.tag_name' <<< "$release")
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apk="screen-timeout-plus-${tag#v}.apk"
+          jq -e --arg apk "$apk" '[.assets[] | select(.state == "uploaded" and .size > 0) | .name] | (index($apk) != null) and (index("SHA256SUMS") != null)' <<< "$release"
+          git merge-base --is-ancestor "refs/tags/$tag" HEAD
+          printf 'tag=%s\napk=%s\n' "$tag" "$apk" >> "$GITHUB_OUTPUT"
+          last=$(git log -1 --format=%ct -- .github/release-audit.md)
+          if [[ -z $last ]] || (( $(date -u +%s) / 86400 - last / 86400 >= 30 )); then
+            echo 'due=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify checksum, APK signature and signer
+        id: audit
+        if: steps.check.outputs.due == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+          APK: ${{ steps.check.outputs.apk }}
+        shell: bash
+        run: |
+          cd "$(mktemp -d)"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$APK" -p SHA256SUMS
+          sha256sum "$APK" > actual
+          cmp actual SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > certs
+          signer=$(awk '/certificate SHA-256 digest:/ && !/Source Stamp/ {print $NF}' certs | sort -u)
+          [[ $signer == "$CERT" ]]
+          printf 'digest=%s\n' "$(cut -d ' ' -f1 actual)" >> "$GITHUB_OUTPUT"
+
+  record-audit:
+    needs: verify
+    if: github.repository == 'Jefferderp/screen-timeout-plus' && github.ref == 'refs/heads/main' && needs.verify.outputs.digest != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Record the verified release only if still due
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]] || exit 0
+          last=$(git log -1 --format=%ct -- .github/release-audit.md)
+          if [[ -n $last ]] && (( $(date -u +%s) / 86400 - last / 86400 < 30 )); then exit 0; fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ $latest == "$TAG" && $DIGEST =~ ^[0-9a-f]{64}$ ]]
+          {
+            printf '# Screen Timeout+ release audit — %s UTC\n\n' "$(date -u +%F)"
+            printf 'Verified [%s](%s/%s/releases/tag/%s) at source %s.\n\n' "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$(git rev-parse "refs/tags/$TAG^{commit}")"
+            printf -- '- Published SHA256SUMS matched the downloaded APK: %s\n' "$DIGEST"
+            printf -- '- APK signature verified. Certificate SHA-256 matched: %s\n\n' "$CERT"
+            printf '[Workflow run](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > .github/release-audit.md
+          git add -- .github/release-audit.md
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Verify Screen Timeout+ $TAG release download" -- .github/release-audit.md
+          git push origin HEAD:main
